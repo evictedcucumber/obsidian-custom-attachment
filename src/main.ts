@@ -1,0 +1,257 @@
+import {
+  App,
+  MarkdownView,
+  Notice,
+  Plugin,
+  PluginSettingTab,
+  Setting,
+  TAbstractFile,
+  TFile,
+  TFolder,
+  Vault,
+  normalizePath,
+} from "obsidian";
+import { convertToJpeg, getConvertibleMimeType } from "./jpeg";
+import { findHeadingAbove, getAttachmentFolder, isInsideFolder, sanitizeFileName } from "./paths";
+
+const NOTE_EXTENSIONS = new Set(["md", "canvas"]);
+const DUPLICATE_SEPARATOR = "-";
+
+interface Settings {
+  attachmentRoot: string;
+  convertImagesToJpeg: boolean;
+  jpegQuality: number;
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  attachmentRoot: "99 - Meta/01 - Attachments",
+  convertImagesToJpeg: true,
+  jpegQuality: 0.8,
+};
+
+// Undocumented, but this is the path Obsidian 1.15 saves pasted and dropped attachments through.
+declare module "obsidian" {
+  interface App {
+    saveAttachment(name: string, extension: string, data: ArrayBuffer): Promise<TFile>;
+  }
+  interface Vault {
+    getAvailablePathForAttachments(
+      name: string,
+      extension: string,
+      source: TFile | null,
+    ): Promise<string>;
+    getAbstractFileByPathInsensitive(path: string): TAbstractFile | null;
+  }
+}
+
+export default class HeadingAttachmentsPlugin extends Plugin {
+  settings: Settings = { ...DEFAULT_SETTINGS };
+  private moveQueue: Promise<void> = Promise.resolve();
+
+  async onload(): Promise<void> {
+    this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+    this.addSettingTab(new HeadingAttachmentsSettingTab(this.app, this));
+
+    this.patchAttachmentPath();
+    this.patchAttachmentName();
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => this.handleRename(file, oldPath)),
+    );
+  }
+
+  /** Waits for attachment moves started by renames so far. */
+  whenMovesSettled(): Promise<void> {
+    return this.moveQueue;
+  }
+
+  private patchAttachmentPath(): void {
+    const { vault } = this.app;
+    const original = vault.getAvailablePathForAttachments;
+    vault.getAvailablePathForAttachments = async (name, extension, source) => {
+      if (!source) return original.call(vault, name, extension, source);
+      const folder = getAttachmentFolder(this.settings.attachmentRoot, source.path);
+      await this.ensureFolder(folder);
+      return this.getAvailablePath(folder, sanitizeFileName(name) || source.basename, extension);
+    };
+    this.register(() => {
+      vault.getAvailablePathForAttachments = original;
+    });
+  }
+
+  private patchAttachmentName(): void {
+    const { app } = this;
+    const original = app.saveAttachment;
+    app.saveAttachment = async (name, extension, data) => {
+      const attachmentName = this.getAttachmentName() ?? name;
+      const image = await this.convertImage(extension, data);
+      return original.call(app, attachmentName, image.extension, image.data);
+    };
+    this.register(() => {
+      app.saveAttachment = original;
+    });
+  }
+
+  /** Keeps the original image if conversion fails, so a paste is never lost. */
+  private async convertImage(
+    extension: string,
+    data: ArrayBuffer,
+  ): Promise<{ extension: string; data: ArrayBuffer }> {
+    const mimeType = getConvertibleMimeType(extension);
+    if (!this.settings.convertImagesToJpeg || !mimeType) return { extension, data };
+    try {
+      return {
+        extension: "jpg",
+        data: await convertToJpeg(data, mimeType, this.settings.jpegQuality),
+      };
+    } catch (error) {
+      console.error("Failed to convert image to JPEG", error);
+      new Notice("Couldn't convert the image to JPEG, so it was saved as is.");
+      return { extension, data };
+    }
+  }
+
+  /** The heading above the cursor, falling back to the note's name. */
+  private getAttachmentName(): string | null {
+    const file = this.app.workspace.getActiveFile();
+    if (!file || !NOTE_EXTENSIONS.has(file.extension)) return null;
+
+    const { activeEditor } = this.app.workspace;
+    const isReading = activeEditor instanceof MarkdownView && activeEditor.getMode() === "preview";
+    if (activeEditor?.editor && activeEditor.file?.path === file.path && !isReading) {
+      const { editor } = activeEditor;
+      const heading = findHeadingAbove(editor.getValue().split("\n"), editor.getCursor().line);
+      const name = heading && sanitizeFileName(heading);
+      if (name) return name;
+    }
+    return file.basename;
+  }
+
+  private handleRename(file: TAbstractFile, oldPath: string): void {
+    const notes: [TFile, string][] = [];
+    if (file instanceof TFile) {
+      notes.push([file, oldPath]);
+    } else if (file instanceof TFolder) {
+      Vault.recurseChildren(file, (child) => {
+        if (child instanceof TFile && child.path.startsWith(`${file.path}/`)) {
+          notes.push([child, oldPath + child.path.slice(file.path.length)]);
+        }
+      });
+    }
+
+    for (const [note, noteOldPath] of notes) {
+      this.moveQueue = this.moveQueue
+        .then(() => this.moveAttachments(note, noteOldPath))
+        .catch((error: unknown) => {
+          console.error(`Failed to move attachments of ${note.path}`, error);
+          new Notice(`Couldn't move attachments of ${note.basename}. See the console for details.`);
+        });
+    }
+  }
+
+  /**
+   * Moves file by file, because `renameFile` skips link updates for folders. Subfolders stay put:
+   * they belong to the notes of a same-named note folder, whose renames arrive separately.
+   */
+  private async moveAttachments(note: TFile, oldPath: string): Promise<void> {
+    const root = this.settings.attachmentRoot;
+    if (!NOTE_EXTENSIONS.has(note.extension)) return;
+    if (isInsideFolder(note.path, root) || isInsideFolder(oldPath, root)) return;
+
+    const oldFolder = getAttachmentFolder(root, oldPath);
+    const newFolder = getAttachmentFolder(root, note.path);
+    if (oldFolder === newFolder) return;
+
+    const source = this.app.vault.getAbstractFileByPath(oldFolder);
+    if (!(source instanceof TFolder)) return;
+    const attachments = source.children.filter((child): child is TFile => child instanceof TFile);
+    if (attachments.length === 0) return;
+
+    await this.ensureFolder(newFolder);
+    for (const attachment of attachments) {
+      const target = this.getAvailablePath(newFolder, attachment.basename, attachment.extension);
+      await this.app.fileManager.renameFile(attachment, target);
+    }
+    await this.removeEmptyFolders(oldFolder);
+  }
+
+  private getAvailablePath(folder: string, name: string, extension: string): string {
+    const toPath = (base: string) =>
+      normalizePath(`${folder}/${base}${extension ? `.${extension}` : ""}`);
+    let path = toPath(name);
+    for (let i = 1; this.app.vault.getAbstractFileByPathInsensitive(path); i++) {
+      path = toPath(`${name}${DUPLICATE_SEPARATOR}${i}`);
+    }
+    return path;
+  }
+
+  private async ensureFolder(folder: string): Promise<void> {
+    let current = "";
+    for (const part of folder.split("/").filter(Boolean)) {
+      current = current ? `${current}/${part}` : part;
+      if (!this.app.vault.getAbstractFileByPathInsensitive(current)) {
+        await this.app.vault.createFolder(current);
+      }
+    }
+  }
+
+  /** Clears the folders a move left empty, up to but not including the attachment root. */
+  private async removeEmptyFolders(start: string): Promise<void> {
+    let folder = this.app.vault.getAbstractFileByPath(start);
+    while (
+      folder instanceof TFolder &&
+      folder.children.length === 0 &&
+      folder.path !== normalizePath(this.settings.attachmentRoot) &&
+      isInsideFolder(folder.path, normalizePath(this.settings.attachmentRoot))
+    ) {
+      const { parent } = folder;
+      await this.app.vault.delete(folder);
+      folder = parent;
+    }
+  }
+}
+
+class HeadingAttachmentsSettingTab extends PluginSettingTab {
+  constructor(
+    app: App,
+    private readonly plugin: HeadingAttachmentsPlugin,
+  ) {
+    super(app, plugin);
+  }
+
+  display(): void {
+    this.containerEl.empty();
+    new Setting(this.containerEl)
+      .setName("Attachment root folder")
+      .setDesc("Each note's attachments go in <this folder>/<note folder>/<note name>.")
+      .addText((text) =>
+        text
+          .setPlaceholder(DEFAULT_SETTINGS.attachmentRoot)
+          .setValue(this.plugin.settings.attachmentRoot)
+          .onChange(async (value) => {
+            this.plugin.settings.attachmentRoot = value.trim() ? normalizePath(value) : "";
+            await this.plugin.saveData(this.plugin.settings);
+          }),
+      );
+    new Setting(this.containerEl)
+      .setName("Convert images to JPEG")
+      .setDesc("Applies to AVIF, BMP, JPEG, PNG and WebP. GIF and SVG are kept as they are.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.convertImagesToJpeg).onChange(async (value) => {
+          this.plugin.settings.convertImagesToJpeg = value;
+          await this.plugin.saveData(this.plugin.settings);
+        }),
+      );
+    new Setting(this.containerEl)
+      .setName("JPEG quality")
+      .addSlider((slider) =>
+        slider
+          .setLimits(0.1, 1, 0.05)
+          .setDynamicTooltip()
+          .setValue(this.plugin.settings.jpegQuality)
+          .onChange(async (value) => {
+            this.plugin.settings.jpegQuality = value;
+            await this.plugin.saveData(this.plugin.settings);
+          }),
+      );
+  }
+}

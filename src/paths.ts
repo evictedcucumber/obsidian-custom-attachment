@@ -1,0 +1,79 @@
+const MAX_NAME_LENGTH = 100;
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const ATX_HEADING = /^ {0,3}#{1,6}[ \t]+(.+)$/;
+const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+const NOT_SETEXT_TITLE = /^ {0,3}(?:$|[-*+>#|]|\d+[.)][ \t])/;
+
+/** The folder for a note's attachments: `<root>/<note folder>/<note name>`. */
+export function getAttachmentFolder(root: string, notePath: string): string {
+  const withoutExtension = notePath.replace(/\.[^./]*$/, "");
+  return [root, withoutExtension]
+    .join("/")
+    .split("/")
+    .filter(Boolean)
+    .join("/");
+}
+
+export function isInsideFolder(path: string, folder: string): boolean {
+  return folder !== "" && (path === folder || path.startsWith(`${folder}/`));
+}
+
+/** Makes text safe to use as a file name, or returns "" if nothing usable is left. */
+export function sanitizeFileName(name: string): string {
+  const trimEnds = (text: string) => text.replace(/^[-\s.]+|[-\s.]+$/g, "");
+  const replaced = name
+    .replace(/[\u0000-\u001f]/g, "")
+    .replace(/[#^[\]|*\\<>:?/()"]/g, "-");
+  return trimEnds(trimEnds(replaced).slice(0, MAX_NAME_LENGTH));
+}
+
+/** Reduces raw heading markdown to the text a reader sees. */
+export function cleanHeadingText(raw: string): string {
+  return raw
+    .replace(/[ \t]+#+[ \t]*$/, "")
+    .replace(/[ \t]+\^[\w-]+[ \t]*$/, "")
+    .replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "$2")
+    .replace(/\[\[([^\]]*)\]\]/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|\*|~~|==|`/g, "")
+    .replace(/(^|\W)(_{1,2})(.+?)\2(?=\W|$)/g, "$1$3")
+    .trim();
+}
+
+/** Finds the nearest heading at or above `cursorLine`, ignoring frontmatter and code blocks. */
+export function findHeadingAbove(lines: string[], cursorLine: number): string | null {
+  let heading: string | null = null;
+  let fence: string | null = null;
+  let start = 0;
+
+  if (lines[0]?.trimEnd() === "---") {
+    const end = lines.findIndex((line, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(line));
+    if (end !== -1) start = end + 1;
+  }
+
+  for (let i = start; i <= cursorLine && i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const fenceMatch = FENCE.exec(line);
+
+    if (fence !== null) {
+      const closes =
+        fenceMatch?.[1]?.[0] === fence[0] &&
+        (fenceMatch?.[1]?.length ?? 0) >= fence.length &&
+        fenceMatch?.[2]?.trim() === "";
+      if (closes) fence = null;
+      continue;
+    }
+    if (fenceMatch?.[1]) {
+      fence = fenceMatch[1];
+      continue;
+    }
+
+    const atx = ATX_HEADING.exec(line)?.[1];
+    if (atx !== undefined) {
+      heading = cleanHeadingText(atx) || heading;
+    } else if (SETEXT_UNDERLINE.test(lines[i + 1] ?? "") && !NOT_SETEXT_TITLE.test(line)) {
+      heading = cleanHeadingText(line) || heading;
+    }
+  }
+  return heading;
+}
