@@ -182,6 +182,18 @@ describe("saving attachments", () => {
     expect(app.saveAttachment).toBe(laterSave);
     expect(app.vault.getAvailablePathForAttachments).toBe(laterPath);
   });
+
+  it("stops acting once unloaded, even inside a later plugin's wrappers", async () => {
+    const app = ctx.fake as unknown as App;
+    const ourSave = app.saveAttachment;
+    const ourPath = app.vault.getAvailablePathForAttachments;
+    app.saveAttachment = (...args) => ourSave(...args);
+    app.vault.getAvailablePathForAttachments = (...args) => ourPath(...args);
+    ctx.plugin.unload();
+    ctx.fake.openNote("Note.md", "# Heading", 0);
+    await ctx.paste();
+    expect(ctx.fake.saved).toEqual(["core/Pasted image 2026.png"]);
+  });
 });
 
 describe("renaming notes", () => {
