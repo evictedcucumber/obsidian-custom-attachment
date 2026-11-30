@@ -269,6 +269,22 @@ describe("renaming notes", () => {
     expect(ctx.fake.files.has(`${newRoot}/Renamed/Pic.png`)).toBe(true);
   });
 
+  it("moves attachments of notes in a renamed folder that holds the root", async () => {
+    ctx.fake.addFile("99 - Meta/Note.md");
+    ctx.fake.addFile(`${ROOT}/99 - Meta/Note/Pic.png`);
+    for (const file of [...ctx.fake.files.values()]) {
+      if (!file.path.startsWith("99 - Meta")) continue;
+      ctx.fake.files.delete(file.path);
+      file.path = `Meta${file.path.slice("99 - Meta".length)}`;
+      ctx.fake.files.set(file.path, file);
+    }
+    ctx.fake.renameListener(ctx.fake.files.get("Meta") as TFolder, "99 - Meta");
+    await ctx.plugin.whenMovesSettled();
+
+    expect(ctx.fake.files.has("Meta/01 - Attachments/Meta/Note/Pic.png")).toBe(true);
+    expect(ctx.fake.fileManager.renameFile).toHaveBeenCalledTimes(1);
+  });
+
   it("ignores folder renames outside the root's path", async () => {
     ctx.fake.renameListener(ctx.fake.addFolder("99 - Metadata"), "Other");
     ctx.fake.renameListener(ctx.fake.addFolder("Elsewhere"), "99 - Met");
