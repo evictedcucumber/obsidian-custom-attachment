@@ -235,6 +235,25 @@ describe("renaming notes", () => {
     expect(ctx.fake.fileManager.renameFile).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["99 - Meta", "Meta", "Meta/01 - Attachments"],
+    [ROOT, "Files", "Files"],
+  ])("follows a rename of %s to %s", async (oldPath, newPath, newRoot) => {
+    ctx.fake.renameListener(ctx.fake.addFolder(newPath), oldPath);
+    expect(ctx.plugin.settings.attachmentRoot).toBe(newRoot);
+
+    const note = ctx.fake.addFile("Note.md");
+    ctx.fake.addFile(`${newRoot}/Note/Pic.png`);
+    await rename(note, "Renamed.md");
+    expect(ctx.fake.files.has(`${newRoot}/Renamed/Pic.png`)).toBe(true);
+  });
+
+  it("ignores folder renames outside the root's path", async () => {
+    ctx.fake.renameListener(ctx.fake.addFolder("99 - Metadata"), "Other");
+    ctx.fake.renameListener(ctx.fake.addFolder("Elsewhere"), "99 - Met");
+    expect(ctx.plugin.settings.attachmentRoot).toBe(ROOT);
+  });
+
   it("reports a failed move and keeps handling later renames", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const first = ctx.fake.addFile("One.md");

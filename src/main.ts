@@ -134,6 +134,8 @@ export default class HeadingAttachmentsPlugin extends Plugin {
   }
 
   private handleRename(file: TAbstractFile, oldPath: string): void {
+    if (file instanceof TFolder) this.followRootRename(file.path, oldPath);
+
     const notes: [TFile, string][] = [];
     if (file instanceof TFile) {
       notes.push([file, oldPath]);
@@ -153,6 +155,16 @@ export default class HeadingAttachmentsPlugin extends Plugin {
           new Notice(`Couldn't move attachments of ${note.basename}. See the console for details.`);
         });
     }
+  }
+
+  /** Keeps the root setting pointing at the root after it, or a folder above it, is renamed. */
+  private followRootRename(newPath: string, oldPath: string): void {
+    const root = this.settings.attachmentRoot;
+    if (!isInsideFolder(root, oldPath)) return;
+    this.settings.attachmentRoot = newPath + root.slice(oldPath.length);
+    this.saveData(this.settings).catch((error: unknown) => {
+      console.error("Failed to save the renamed attachment root", error);
+    });
   }
 
   /**
