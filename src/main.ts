@@ -35,7 +35,7 @@ function toAttachmentRoot(value: string): string {
   return root === "/" ? DEFAULT_SETTINGS.attachmentRoot : root;
 }
 
-// Undocumented, but this is the path Obsidian 1.15 saves pasted and dropped attachments through.
+// Undocumented internals that Obsidian saves pasted and dropped attachments through; checked on load.
 declare module "obsidian" {
   interface App {
     saveAttachment(name: string, extension: string, data: ArrayBuffer): Promise<TFile>;
@@ -60,8 +60,17 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     this.settings.attachmentRoot = toAttachmentRoot(this.settings.attachmentRoot);
     this.addSettingTab(new HeadingAttachmentsSettingTab(this.app, this));
 
-    this.patchAttachmentPath();
-    this.patchAttachmentName();
+    if (
+      typeof this.app.saveAttachment === "function" &&
+      typeof this.app.vault.getAvailablePathForAttachments === "function"
+    ) {
+      this.patchAttachmentPath();
+      this.patchAttachmentName();
+    } else {
+      new Notice(
+        "Heading Attachments can't hook into this Obsidian version, so it only moves attachments.",
+      );
+    }
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => this.handleRename(file, oldPath)),
     );

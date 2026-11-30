@@ -280,6 +280,17 @@ describe("renaming notes", () => {
   });
 });
 
+describe("Obsidian internals", () => {
+  it("leaves saving alone when an internal method is missing", async () => {
+    const fake = new FakeApp();
+    Object.assign(fake, { saveAttachment: undefined });
+    const original = fake.vault.getAvailablePathForAttachments;
+    await new HeadingAttachmentsPlugin(fake as unknown as App, {} as never).onload();
+    expect(fake.vault.getAvailablePathForAttachments).toBe(original);
+    expect(fake.saveAttachment).toBeUndefined();
+  });
+});
+
 describe("attachment root setting", () => {
   it.each(["", "  ", "/"])("falls back to the default for %j, so sibling notes stay put", async (root) => {
     const fake = new FakeApp();
