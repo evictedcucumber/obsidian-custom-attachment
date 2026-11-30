@@ -11,6 +11,7 @@ Details:
 - AVIF, BMP, JPEG, PNG and WebP images are saved as JPEG at 0.8 quality, with transparency on white. GIF and SVG stay as they are. You can change this in the plugin's settings.
 - Duplicates become `Virtualisation-1.jpg`.
 - With no usable heading, or in reading view, the note's name is used instead.
+- Canvases keep their extension in the folder name, such as `Plan.canvas/`, so they don't share a folder with `Plan.md`.
 - Renaming or moving a note moves its attachments too, and Obsidian updates the links.
 - The root defaults to `99 - Meta/01 - Attachments` and can be changed in the plugin's settings.
 

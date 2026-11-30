@@ -4,10 +4,12 @@ const ATX_HEADING = /^ {0,3}#{1,6}[ \t]+(.+)$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 const NOT_SETEXT_TITLE = /^ {0,3}(?:$|[-*+>#|]|\d+[.)][ \t])/;
 
-/** The folder for a note's attachments: `<root>/<note folder>/<note name>`. */
+/**
+ * The folder for a note's attachments: `<root>/<note folder>/<note name>`. Only `.md` is dropped,
+ * so `Plan.md` and `Plan.canvas` get separate folders.
+ */
 export function getAttachmentFolder(root: string, notePath: string): string {
-  const withoutExtension = notePath.replace(/\.[^./]*$/, "");
-  return [root, withoutExtension]
+  return [root, notePath.replace(/\.md$/i, "")]
     .join("/")
     .split("/")
     .filter(Boolean)

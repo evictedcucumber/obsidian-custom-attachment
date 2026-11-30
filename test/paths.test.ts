@@ -17,6 +17,9 @@ describe("getAttachmentFolder", () => {
     expect(getAttachmentFolder("Attachments", "v1.2 notes.md")).toBe("Attachments/v1.2 notes");
     expect(getAttachmentFolder("", "A/Note.md")).toBe("A/Note");
   });
+  it("keeps other extensions, so a canvas doesn't share a same-named note's folder", () => {
+    expect(getAttachmentFolder("Attachments", "A/Plan.canvas")).toBe("Attachments/A/Plan.canvas");
+  });
 });
 
 describe("sanitizeFileName", () => {
