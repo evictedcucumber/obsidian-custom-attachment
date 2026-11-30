@@ -88,4 +88,13 @@ describe("findHeadingAbove", () => {
     expect(findHeadingAbove(["", "---", "text"], 2)).toBeNull();
     expect(findHeadingAbove(["- item", "---", "text"], 2)).toBeNull();
   });
+  it("joins the lines of a multi-line setext heading", () => {
+    expect(findHeadingAbove(["text", "", "First", "second", "===", "body"], 5)).toBe(
+      "First second",
+    );
+  });
+  it("does not treat a backtick line with backticks after it as a fence", () => {
+    expect(findHeadingAbove(["```js``` is inline", "# After", "text"], 2)).toBe("After");
+    expect(findHeadingAbove(["~~~ a`b", "# Inside", "text"], 2)).toBeNull();
+  });
 });

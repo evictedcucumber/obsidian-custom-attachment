@@ -48,6 +48,7 @@ export function cleanHeadingText(raw: string): string {
 export function findHeadingAbove(lines: string[], cursorLine: number): string | null {
   let heading: string | null = null;
   let fence: string | null = null;
+  let paragraph: string[] = [];
   let start = 0;
 
   if (lines[0]?.trimEnd() === "---") {
@@ -67,16 +68,26 @@ export function findHeadingAbove(lines: string[], cursorLine: number): string | 
       if (closes) fence = null;
       continue;
     }
-    if (fenceMatch?.[1]) {
+    // A backtick fence's info string can't contain backticks.
+    if (fenceMatch?.[1] && !(fenceMatch[1].startsWith("`") && fenceMatch[2]?.includes("`"))) {
       fence = fenceMatch[1];
+      paragraph = [];
       continue;
     }
 
     const atx = ATX_HEADING.exec(line)?.[1];
     if (atx !== undefined) {
       heading = cleanHeadingText(atx) || heading;
-    } else if (SETEXT_UNDERLINE.test(lines[i + 1] ?? "") && !NOT_SETEXT_TITLE.test(line)) {
-      heading = cleanHeadingText(line) || heading;
+      paragraph = [];
+    } else if (NOT_SETEXT_TITLE.test(line)) {
+      paragraph = [];
+    } else {
+      paragraph.push(line.trim());
+      if (SETEXT_UNDERLINE.test(lines[i + 1] ?? "")) {
+        heading = cleanHeadingText(paragraph.join(" ")) || heading;
+        paragraph = [];
+        i++;
+      }
     }
   }
   return heading;
