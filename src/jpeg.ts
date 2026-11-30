@@ -1,9 +1,7 @@
-// GIF and SVG are left out: drawing them to a canvas loses animation and vector data.
+// Left out: GIF and SVG, which a canvas would flatten, and JPEG, which re-encoding only degrades.
 const CONVERTIBLE_MIME_TYPES: Record<string, string> = {
   avif: "image/avif",
   bmp: "image/bmp",
-  jpeg: "image/jpeg",
-  jpg: "image/jpeg",
   png: "image/png",
   webp: "image/webp",
 };

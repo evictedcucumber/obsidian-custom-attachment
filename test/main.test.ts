@@ -309,7 +309,14 @@ describe("converting images", () => {
     expect(ctx.fake.savedData).toEqual([jpeg]);
   });
 
-  it.each(["gif", "svg", "pdf"])("keeps %s files as they are", async (extension) => {
+  it("keeps the original when the JPEG would be larger", async () => {
+    vi.mocked(convertToJpeg).mockResolvedValue(new ArrayBuffer(16));
+    await paste("png");
+    expect(ctx.fake.saved).toEqual([`${ROOT}/Note/Heading.png`]);
+    expect(ctx.fake.savedData).toEqual([original]);
+  });
+
+  it.each(["jpg", "jpeg", "gif", "svg", "pdf"])("keeps %s files as they are", async (extension) => {
     await paste(extension);
     expect(convertToJpeg).not.toHaveBeenCalled();
     expect(ctx.fake.saved).toEqual([`${ROOT}/Note/Heading.${extension}`]);

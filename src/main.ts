@@ -108,10 +108,8 @@ export default class HeadingAttachmentsPlugin extends Plugin {
       return { extension, data };
     }
     try {
-      return {
-        extension: "jpg",
-        data: await convertToJpeg(data, mimeType, this.settings.jpegQuality),
-      };
+      const jpeg = await convertToJpeg(data, mimeType, this.settings.jpegQuality);
+      return jpeg.byteLength < data.byteLength ? { extension: "jpg", data: jpeg } : { extension, data };
     } catch (error) {
       console.error("Failed to convert image to JPEG", error);
       new Notice("Couldn't convert the image to JPEG, so it was saved as is.");
@@ -255,7 +253,10 @@ class HeadingAttachmentsSettingTab extends PluginSettingTab {
       );
     new Setting(this.containerEl)
       .setName("Convert images to JPEG")
-      .setDesc("Applies to AVIF, BMP, JPEG, PNG and WebP. GIF, SVG and animated images are kept as they are.")
+      .setDesc(
+        "Applies to still AVIF, BMP, PNG and WebP images, unless the JPEG would be larger. " +
+          "Other images are kept as they are.",
+      )
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.convertImagesToJpeg).onChange(async (value) => {
           this.plugin.settings.convertImagesToJpeg = value;
