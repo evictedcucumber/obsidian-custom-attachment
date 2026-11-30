@@ -26,7 +26,7 @@ export function sanitizeFileName(name: string): string {
   const replaced = name
     .replace(/[\u0000-\u001f]/g, "")
     .replace(/[#^[\]|*\\<>:?/()"]/g, "-");
-  return trimEnds(trimEnds(replaced).slice(0, MAX_NAME_LENGTH));
+  return trimEnds([...trimEnds(replaced)].slice(0, MAX_NAME_LENGTH).join(""));
 }
 
 /** Reduces raw heading markdown to the text a reader sees. */

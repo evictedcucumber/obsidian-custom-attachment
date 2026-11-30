@@ -37,6 +37,9 @@ describe("sanitizeFileName", () => {
   it("limits the length without leaving a trailing separator", () => {
     expect(sanitizeFileName("x".repeat(99) + " y".repeat(50))).toHaveLength(99);
   });
+  it("counts characters, so an emoji at the limit is not split", () => {
+    expect(sanitizeFileName("x".repeat(99) + "😀😀")).toBe("x".repeat(99) + "😀");
+  });
 });
 
 describe("cleanHeadingText", () => {
