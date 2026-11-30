@@ -391,6 +391,18 @@ describe("converting images", () => {
     expect(ctx.fake.saved).toEqual([`${ROOT}/Note/Heading.webp`]);
   });
 
+  it("saves in paste order when an earlier conversion is slower", async () => {
+    let finishFirst: (data: ArrayBuffer) => void = () => {};
+    vi.mocked(convertToJpeg)
+      .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
+      .mockResolvedValueOnce(new ArrayBuffer(2));
+    const saves = Promise.all([paste("png"), paste("png")]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishFirst(jpeg);
+    await saves;
+    expect(ctx.fake.savedData.map((data) => data.byteLength)).toEqual([4, 2]);
+  });
+
   it("keeps the original format when turned off", async () => {
     ctx.plugin.settings.convertImagesToJpeg = false;
     await paste("png");

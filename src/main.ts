@@ -108,11 +108,11 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     const patched: typeof original = async (name, extension, data) => {
       if (!active) return original.call(app, name, extension, data);
       const attachmentName = this.getAttachmentName() ?? name;
-      const image = await this.convertImage(extension, data);
-      // One save at a time, so each picks its free path after the previous one has taken its own.
-      const saved = this.saveQueue.then(() =>
-        original.call(app, attachmentName, image.extension, image.data),
-      );
+      // One save at a time, in paste order, so each picks its free path after the previous one.
+      const saved = this.saveQueue.then(async () => {
+        const image = await this.convertImage(extension, data);
+        return original.call(app, attachmentName, image.extension, image.data);
+      });
       this.saveQueue = saved.then(
         () => {},
         () => {},
