@@ -315,6 +315,15 @@ describe("converting images", () => {
     expect(ctx.fake.saved).toEqual([`${ROOT}/Note/Heading.${extension}`]);
   });
 
+  it("keeps animated images as they are", async () => {
+    const animatedWebp = new Uint8Array(21);
+    animatedWebp.set([..."VP8X"].map((c) => c.charCodeAt(0)), 12);
+    animatedWebp[20] = 0x02;
+    await (ctx.fake as unknown as App).saveAttachment("Pasted image", "webp", animatedWebp.buffer);
+    expect(convertToJpeg).not.toHaveBeenCalled();
+    expect(ctx.fake.saved).toEqual([`${ROOT}/Note/Heading.webp`]);
+  });
+
   it("keeps the original format when turned off", async () => {
     ctx.plugin.settings.convertImagesToJpeg = false;
     await paste("png");

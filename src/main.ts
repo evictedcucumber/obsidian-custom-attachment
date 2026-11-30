@@ -11,7 +11,7 @@ import {
   Vault,
   normalizePath,
 } from "obsidian";
-import { convertToJpeg, getConvertibleMimeType } from "./jpeg";
+import { convertToJpeg, getConvertibleMimeType, isAnimated } from "./jpeg";
 import { findHeadingAbove, getAttachmentFolder, isInsideFolder, sanitizeFileName } from "./paths";
 
 const NOTE_EXTENSIONS = new Set(["md", "canvas"]);
@@ -104,7 +104,9 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     data: ArrayBuffer,
   ): Promise<{ extension: string; data: ArrayBuffer }> {
     const mimeType = getConvertibleMimeType(extension);
-    if (!this.settings.convertImagesToJpeg || !mimeType) return { extension, data };
+    if (!this.settings.convertImagesToJpeg || !mimeType || isAnimated(data, mimeType)) {
+      return { extension, data };
+    }
     try {
       return {
         extension: "jpg",
@@ -253,7 +255,7 @@ class HeadingAttachmentsSettingTab extends PluginSettingTab {
       );
     new Setting(this.containerEl)
       .setName("Convert images to JPEG")
-      .setDesc("Applies to AVIF, BMP, JPEG, PNG and WebP. GIF and SVG are kept as they are.")
+      .setDesc("Applies to AVIF, BMP, JPEG, PNG and WebP. GIF, SVG and animated images are kept as they are.")
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.convertImagesToJpeg).onChange(async (value) => {
           this.plugin.settings.convertImagesToJpeg = value;
