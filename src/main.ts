@@ -169,7 +169,7 @@ export default class HeadingAttachmentsPlugin extends Plugin {
       notes.push([file, oldPath]);
     } else if (file instanceof TFolder) {
       Vault.recurseChildren(file, (child) => {
-        if (child instanceof TFile && child.path.startsWith(`${file.path}/`)) {
+        if (child instanceof TFile) {
           notes.push([child, oldPath + child.path.slice(file.path.length)]);
         }
       });
@@ -243,12 +243,13 @@ export default class HeadingAttachmentsPlugin extends Plugin {
 
   /** Clears the folders a move left empty, up to but not including the attachment root. */
   private async removeEmptyFolders(start: string): Promise<void> {
+    const root = this.settings.attachmentRoot;
     let folder = this.app.vault.getAbstractFileByPath(start);
     while (
       folder instanceof TFolder &&
       folder.children.length === 0 &&
-      folder.path !== normalizePath(this.settings.attachmentRoot) &&
-      isInsideFolder(folder.path, normalizePath(this.settings.attachmentRoot))
+      folder.path !== root &&
+      isInsideFolder(folder.path, root)
     ) {
       const { parent } = folder;
       await this.app.vault.delete(folder);
