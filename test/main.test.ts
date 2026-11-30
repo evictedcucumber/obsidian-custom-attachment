@@ -171,6 +171,17 @@ describe("saving attachments", () => {
     await ctx.paste();
     expect(ctx.fake.saved).toEqual(["core/Pasted image 2026.png"]);
   });
+
+  it("keeps a later plugin's wrappers on unload", async () => {
+    const app = ctx.fake as unknown as App;
+    const laterSave = async () => new TFile("later.png");
+    const laterPath = async () => "later.png";
+    app.saveAttachment = laterSave;
+    app.vault.getAvailablePathForAttachments = laterPath;
+    ctx.plugin.unload();
+    expect(app.saveAttachment).toBe(laterSave);
+    expect(app.vault.getAvailablePathForAttachments).toBe(laterPath);
+  });
 });
 
 describe("renaming notes", () => {

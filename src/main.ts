@@ -84,21 +84,25 @@ export default class HeadingAttachmentsPlugin extends Plugin {
   private patchAttachmentPath(): void {
     const { vault } = this.app;
     const original = vault.getAvailablePathForAttachments;
-    vault.getAvailablePathForAttachments = async (name, extension, source) => {
+    const patched: typeof original = async (name, extension, source) => {
       if (!source) return original.call(vault, name, extension, source);
       const folder = getAttachmentFolder(this.settings.attachmentRoot, source.path);
       await this.ensureFolder(folder);
       return this.getAvailablePath(folder, sanitizeFileName(name) || source.basename, extension);
     };
+    vault.getAvailablePathForAttachments = patched;
+    // Restore only if no other plugin has wrapped it since, so its wrapper keeps working.
     this.register(() => {
-      vault.getAvailablePathForAttachments = original;
+      if (vault.getAvailablePathForAttachments === patched) {
+        vault.getAvailablePathForAttachments = original;
+      }
     });
   }
 
   private patchAttachmentName(): void {
     const { app } = this;
     const original = app.saveAttachment;
-    app.saveAttachment = async (name, extension, data) => {
+    const patched: typeof original = async (name, extension, data) => {
       const attachmentName = this.getAttachmentName() ?? name;
       const image = await this.convertImage(extension, data);
       // One save at a time, so each picks its free path after the previous one has taken its own.
@@ -111,8 +115,9 @@ export default class HeadingAttachmentsPlugin extends Plugin {
       );
       return saved;
     };
+    app.saveAttachment = patched;
     this.register(() => {
-      app.saveAttachment = original;
+      if (app.saveAttachment === patched) app.saveAttachment = original;
     });
   }
 
