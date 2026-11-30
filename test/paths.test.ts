@@ -31,6 +31,11 @@ describe("sanitizeFileName", () => {
     expect(sanitizeFileName("Internet of Things (IoT)")).toBe("Internet of Things -IoT");
     expect(sanitizeFileName("  Ends with dot. ")).toBe("Ends with dot");
   });
+  it("prefixes names Windows reserves for devices", () => {
+    expect(sanitizeFileName("CON")).toBe("_CON");
+    expect(sanitizeFileName("com1.v2")).toBe("_com1.v2");
+    expect(sanitizeFileName("Console")).toBe("Console");
+  });
   it("returns an empty string when nothing is left", () => {
     expect(sanitizeFileName("???")).toBe("");
   });

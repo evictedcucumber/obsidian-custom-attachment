@@ -1,4 +1,5 @@
 const MAX_NAME_LENGTH = 100;
+const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX_HEADING = /^ {0,3}#{1,6}[ \t]+(.+)$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
@@ -26,7 +27,8 @@ export function sanitizeFileName(name: string): string {
   const replaced = name
     .replace(/[\u0000-\u001f]/g, "")
     .replace(/[#^[\]|*\\<>:?/()"]/g, "-");
-  return trimEnds([...trimEnds(replaced)].slice(0, MAX_NAME_LENGTH).join(""));
+  const safe = trimEnds([...trimEnds(replaced)].slice(0, MAX_NAME_LENGTH).join(""));
+  return WINDOWS_RESERVED_NAME.test(safe) ? `_${safe}` : safe;
 }
 
 /** Reduces raw heading markdown to the text a reader sees. */
