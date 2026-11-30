@@ -3,7 +3,8 @@ const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX_HEADING = /^ {0,3}#{1,6}[ \t]+(.+)$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
-const NOT_SETEXT_TITLE = /^ {0,3}(?:$|[-*+>#|]|\d+[.)][ \t])/;
+const NOT_SETEXT_TITLE =
+  /^ {0,3}(?:$|[>|]|[-*+](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|\d+[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$)/;
 
 /**
  * The folder for a note's attachments: `<root>/<note folder>/<note name>`. Only `.md` is dropped,

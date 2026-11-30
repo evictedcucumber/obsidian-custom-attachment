@@ -87,6 +87,15 @@ describe("findHeadingAbove", () => {
     expect(findHeadingAbove(["Title", "---"], 0)).toBe("Title");
     expect(findHeadingAbove(["", "---", "text"], 2)).toBeNull();
     expect(findHeadingAbove(["- item", "---", "text"], 2)).toBeNull();
+    expect(findHeadingAbove(["***", "---", "text"], 2)).toBeNull();
+  });
+  it("accepts setext titles that start like markers without being one", () => {
+    expect(findHeadingAbove(["**Bold title**", "===", "text"], 2)).toBe("Bold title");
+    expect(findHeadingAbove(["-5 degrees", "---", "text"], 2)).toBe("-5 degrees");
+    expect(findHeadingAbove(["#tag", "===", "text"], 2)).toBe("#tag");
+  });
+  it("counts the cursor on a setext heading's underline as inside it", () => {
+    expect(findHeadingAbove(["# One", "Two", "---"], 2)).toBe("Two");
   });
   it("joins the lines of a multi-line setext heading", () => {
     expect(findHeadingAbove(["text", "", "First", "second", "===", "body"], 5)).toBe(
