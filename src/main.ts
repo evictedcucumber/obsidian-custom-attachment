@@ -74,11 +74,20 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => this.handleRename(file, oldPath)),
     );
+    this.registerEvent(this.app.vault.on("delete", (file) => this.handleDelete(file)));
   }
 
-  /** Waits for attachment moves started by renames so far. */
+  /** Waits for attachment moves and cleanups started by renames and deletes so far. */
   whenMovesSettled(): Promise<void> {
     return this.moveQueue;
+  }
+
+  /** Runs file operations one at a time, reporting a failure without stopping later ones. */
+  private enqueue(task: () => Promise<void>, failure: string): void {
+    this.moveQueue = this.moveQueue.then(task).catch((error: unknown) => {
+      console.error(failure, error);
+      new Notice(`${failure}. See the console for details.`);
+    });
   }
 
   private patchAttachmentPath(): void {
@@ -176,13 +185,44 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     }
 
     for (const [note, noteOldPath] of notes) {
-      this.moveQueue = this.moveQueue
-        .then(() => this.moveAttachments(note, noteOldPath))
-        .catch((error: unknown) => {
-          console.error(`Failed to move attachments of ${note.path}`, error);
-          new Notice(`Couldn't move attachments of ${note.basename}. See the console for details.`);
-        });
+      this.enqueue(
+        () => this.moveAttachments(note, noteOldPath),
+        `Couldn't move attachments of ${note.path}`,
+      );
     }
+  }
+
+  private handleDelete(file: TAbstractFile): void {
+    if (!(file instanceof TFile)) return;
+    this.enqueue(
+      () => this.trashUnlinkedAttachments(file),
+      `Couldn't clean up attachments of ${file.path}`,
+    );
+  }
+
+  /**
+   * Trashes a deleted note's attachments that no other note links to, following the vault's
+   * trash setting. Subfolders stay put, as in moves.
+   */
+  private async trashUnlinkedAttachments(note: TFile): Promise<void> {
+    const root = this.settings.attachmentRoot;
+    if (!NOTE_EXTENSIONS.has(note.extension) || isInsideFolder(note.path, root)) return;
+
+    const folder = getAttachmentFolder(root, note.path);
+    const source = this.app.vault.getAbstractFileByPath(folder);
+    if (!(source instanceof TFolder)) return;
+
+    const { resolvedLinks } = this.app.metadataCache;
+    const isLinked = (path: string) =>
+      Object.entries(resolvedLinks).some(
+        ([from, targets]) => from !== note.path && targets[path] !== undefined,
+      );
+    for (const child of [...source.children]) {
+      if (child instanceof TFile && !isLinked(child.path)) {
+        await this.app.fileManager.trashFile(child);
+      }
+    }
+    await this.removeEmptyFolders(folder);
   }
 
   /** Keeps the root setting pointing at the root after it, or a folder above it, is renamed. */

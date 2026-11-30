@@ -13,14 +13,16 @@ const ROOT = "99 - Meta/01 - Attachments";
 class FakeApp {
   files = new Map<string, TAbstractFile>();
   renameListener: (file: TAbstractFile, oldPath: string) => void = () => {};
+  deleteListener: (file: TAbstractFile) => void = () => {};
   activeEditor: unknown = null;
   activeFile: TFile | null = null;
   saved: string[] = [];
   savedData: ArrayBuffer[] = [];
 
   vault = {
-    on: (_name: string, listener: (file: TAbstractFile, oldPath: string) => void) => {
-      this.renameListener = listener;
+    on: (name: string, listener: (file: TAbstractFile, oldPath: string) => void) => {
+      if (name === "rename") this.renameListener = listener;
+      if (name === "delete") this.deleteListener = listener as (file: TAbstractFile) => void;
       return {};
     },
     getAbstractFileByPath: (path: string) => this.files.get(path) ?? null,
@@ -42,8 +44,10 @@ class FakeApp {
       return null as unknown;
     },
   };
+  metadataCache = { resolvedLinks: {} as Record<string, Record<string, number>> };
   fileManager = {
     renameFile: vi.fn(async (file: TAbstractFile, path: string) => this.moveTo(file, path)),
+    trashFile: vi.fn(async (file: TAbstractFile) => this.vault.delete(file)),
   };
 
   constructor() {
@@ -316,6 +320,51 @@ describe("renaming notes", () => {
     await rename(second, "Two2.md");
     expect(ctx.fake.files.has(`${ROOT}/Two2/Pic.png`)).toBe(true);
     error.mockRestore();
+  });
+});
+
+describe("deleting notes", () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
+  beforeEach(async () => {
+    ctx = await setup();
+  });
+  const remove = async (path: string) => {
+    const note = ctx.fake.files.get(path) as TFile;
+    await ctx.fake.vault.delete(note);
+    ctx.fake.deleteListener(note);
+    await ctx.plugin.whenMovesSettled();
+  };
+
+  it("trashes attachments no other note links to and removes emptied folders", async () => {
+    ctx.fake.addFile("A/Note.md");
+    ctx.fake.addFile(`${ROOT}/A/Note/Pic.png`);
+    ctx.fake.metadataCache.resolvedLinks = { "A/Note.md": { [`${ROOT}/A/Note/Pic.png`]: 1 } };
+    await remove("A/Note.md");
+    expect(ctx.fake.fileManager.trashFile).toHaveBeenCalledTimes(1);
+    expect(ctx.fake.files.has(`${ROOT}/A`)).toBe(false);
+    expect(ctx.fake.files.has(ROOT)).toBe(true);
+  });
+
+  it("keeps attachments another note links to, and subfolders", async () => {
+    ctx.fake.addFile("Note.md");
+    ctx.fake.addFile(`${ROOT}/Note/Shared.png`);
+    ctx.fake.addFile(`${ROOT}/Note/Own.png`);
+    ctx.fake.addFile(`${ROOT}/Note/Child/Pic.png`);
+    ctx.fake.metadataCache.resolvedLinks = { "Other.md": { [`${ROOT}/Note/Shared.png`]: 1 } };
+    await remove("Note.md");
+    expect(ctx.fake.files.has(`${ROOT}/Note/Shared.png`)).toBe(true);
+    expect(ctx.fake.files.has(`${ROOT}/Note/Own.png`)).toBe(false);
+    expect(ctx.fake.files.has(`${ROOT}/Note/Child/Pic.png`)).toBe(true);
+  });
+
+  it("ignores deletes of non-notes and of notes inside the attachment root", async () => {
+    ctx.fake.addFile("Doc.pdf");
+    ctx.fake.addFile(`${ROOT}/Doc/Pic.png`);
+    await remove("Doc.pdf");
+    ctx.fake.addFile(`${ROOT}/Doc/Drawing.md`);
+    ctx.fake.addFile(`${ROOT}/${ROOT}/Doc/Drawing/Pic.png`);
+    await remove(`${ROOT}/Doc/Drawing.md`);
+    expect(ctx.fake.fileManager.trashFile).not.toHaveBeenCalled();
   });
 });
 

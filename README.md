@@ -13,6 +13,7 @@ Details:
 - With no usable heading, or in reading view, the note's name is used instead.
 - Canvases keep their extension in the folder name, such as `Plan.canvas/`, so they don't share a folder with `Plan.md`.
 - Renaming or moving a note moves its attachments too, and Obsidian updates the links.
+- Deleting a note trashes its attachments, following the vault's trash setting, except those another note links to.
 - The root defaults to `99 - Meta/01 - Attachments` and can be changed in the plugin's settings.
 
 ## Install
