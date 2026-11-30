@@ -251,6 +251,24 @@ describe("renaming notes", () => {
   });
 });
 
+describe("attachment root setting", () => {
+  it.each(["", "  ", "/"])("falls back to the default for %j, so sibling notes stay put", async (root) => {
+    const fake = new FakeApp();
+    const plugin = new HeadingAttachmentsPlugin(fake as unknown as App, {} as never);
+    plugin.loadData = async () => ({ attachmentRoot: root });
+    await plugin.onload();
+    expect(plugin.settings.attachmentRoot).toBe(ROOT);
+
+    const note = fake.addFile("Projects.md");
+    fake.addFile("Projects/Plan.md");
+    fake.moveTo(note, "Archive.md");
+    fake.renameListener(note, "Projects.md");
+    await plugin.whenMovesSettled();
+    expect(fake.files.has("Projects/Plan.md")).toBe(true);
+    expect(fake.fileManager.renameFile).not.toHaveBeenCalled();
+  });
+});
+
 describe("converting images", () => {
   const original = new ArrayBuffer(8);
   const jpeg = new ArrayBuffer(4);

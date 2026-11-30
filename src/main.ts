@@ -29,6 +29,12 @@ const DEFAULT_SETTINGS: Settings = {
   jpegQuality: 0.8,
 };
 
+/** An empty root would make a note's attachment folder its same-named sibling folder of notes. */
+function toAttachmentRoot(value: string): string {
+  const root = normalizePath(value.trim());
+  return root === "/" ? DEFAULT_SETTINGS.attachmentRoot : root;
+}
+
 // Undocumented, but this is the path Obsidian 1.15 saves pasted and dropped attachments through.
 declare module "obsidian" {
   interface App {
@@ -50,6 +56,7 @@ export default class HeadingAttachmentsPlugin extends Plugin {
 
   async onload(): Promise<void> {
     this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+    this.settings.attachmentRoot = toAttachmentRoot(this.settings.attachmentRoot);
     this.addSettingTab(new HeadingAttachmentsSettingTab(this.app, this));
 
     this.patchAttachmentPath();
@@ -228,7 +235,7 @@ class HeadingAttachmentsSettingTab extends PluginSettingTab {
           .setPlaceholder(DEFAULT_SETTINGS.attachmentRoot)
           .setValue(this.plugin.settings.attachmentRoot)
           .onChange(async (value) => {
-            this.plugin.settings.attachmentRoot = value.trim() ? normalizePath(value) : "";
+            this.plugin.settings.attachmentRoot = toAttachmentRoot(value);
             await this.plugin.saveData(this.plugin.settings);
           }),
       );
