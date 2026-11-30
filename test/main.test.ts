@@ -130,6 +130,16 @@ describe("saving attachments", () => {
     expect(ctx.fake.saved).toEqual([`${ROOT}/Note/Same-1.jpg`, `${ROOT}/Note/Same-2.jpg`]);
   });
 
+  it("gives simultaneous saves under one heading distinct names", async () => {
+    ctx.fake.openNote("Note.md", "# Same\ntext", 1);
+    await Promise.all([ctx.paste(), ctx.paste(), ctx.paste()]);
+    expect(ctx.fake.saved).toEqual([
+      `${ROOT}/Note/Same.png`,
+      `${ROOT}/Note/Same-1.png`,
+      `${ROOT}/Note/Same-2.png`,
+    ]);
+  });
+
   it("falls back to the note name when there is no usable heading", async () => {
     ctx.fake.openNote("Note.md", "no heading", 0);
     await ctx.paste();

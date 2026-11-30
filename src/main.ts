@@ -53,6 +53,7 @@ declare module "obsidian" {
 export default class HeadingAttachmentsPlugin extends Plugin {
   settings: Settings = { ...DEFAULT_SETTINGS };
   private moveQueue: Promise<void> = Promise.resolve();
+  private saveQueue: Promise<void> = Promise.resolve();
 
   async onload(): Promise<void> {
     this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
@@ -91,7 +92,15 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     app.saveAttachment = async (name, extension, data) => {
       const attachmentName = this.getAttachmentName() ?? name;
       const image = await this.convertImage(extension, data);
-      return original.call(app, attachmentName, image.extension, image.data);
+      // One save at a time, so each picks its free path after the previous one has taken its own.
+      const saved = this.saveQueue.then(() =>
+        original.call(app, attachmentName, image.extension, image.data),
+      );
+      this.saveQueue = saved.then(
+        () => {},
+        () => {},
+      );
+      return saved;
     };
     this.register(() => {
       app.saveAttachment = original;
