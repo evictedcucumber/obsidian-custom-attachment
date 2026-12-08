@@ -3,7 +3,7 @@
   "name": "Heading Attachments",
   "version": "1.0.0",
   "minAppVersion": "1.14.5",
-  "description": "Stores attachments in a folder per note and names them after the heading above the cursor.",
+  "description": "Stores attachments in a folder per note, names them after the heading above the cursor, and converts images to JPEG.",
   "author": "Ethan",
   "isDesktopOnly": false
 }
