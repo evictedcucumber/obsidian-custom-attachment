@@ -68,7 +68,7 @@ export default class HeadingAttachmentsPlugin extends Plugin {
       this.patchAttachmentName();
     } else {
       new Notice(
-        "Heading Attachments can't hook into this Obsidian version, so it only moves attachments.",
+        "Heading Attachments can't hook into this Obsidian version, so it only moves and cleans up attachments.",
       );
     }
     this.registerEvent(
@@ -135,7 +135,7 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     });
   }
 
-  /** Keeps the original image if conversion fails, so a paste is never lost. */
+  /** Converts to JPEG when enabled and smaller; otherwise, or on failure, keeps the original so a paste is never lost. */
   private async convertImage(
     extension: string,
     data: ArrayBuffer,
@@ -154,7 +154,7 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     }
   }
 
-  /** The heading above the cursor, falling back to the note's name. */
+  /** The heading above the cursor, else the note's name; null when the active file isn't a note. */
   private getAttachmentName(): string | null {
     const file = this.app.workspace.getActiveFile();
     if (!file || !NOTE_EXTENSIONS.has(file.extension)) return null;
@@ -281,7 +281,7 @@ export default class HeadingAttachmentsPlugin extends Plugin {
     }
   }
 
-  /** Clears the folders a move left empty, up to but not including the attachment root. */
+  /** Clears the folders a move or delete left empty, up to but not including the attachment root. */
   private async removeEmptyFolders(start: string): Promise<void> {
     const root = this.settings.attachmentRoot;
     let folder = this.app.vault.getAbstractFileByPath(start);
@@ -334,6 +334,7 @@ class HeadingAttachmentsSettingTab extends PluginSettingTab {
       );
     new Setting(this.containerEl)
       .setName("JPEG quality")
+      .setDesc("Higher keeps more detail but makes larger files.")
       .addSlider((slider) =>
         slider
           .setLimits(0.1, 1, 0.05)
