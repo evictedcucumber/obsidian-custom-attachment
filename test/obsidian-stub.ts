@@ -48,8 +48,11 @@ export class Plugin {
 }
 export class PluginSettingTab {}
 export class Setting {}
+export const notices: string[] = [];
 export class Notice {
-  constructor(public message: string) {}
+  constructor(public message: string) {
+    notices.push(message);
+  }
 }
 export function normalizePath(path: string) {
   return path.split("/").filter(Boolean).join("/") || "/";
