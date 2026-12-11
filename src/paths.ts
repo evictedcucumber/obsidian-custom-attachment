@@ -1,10 +1,10 @@
-const MAX_NAME_LENGTH = 100;
-const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
+const MAX_NAME_BYTES = 200;
+const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|conin\$|conout\$|com[\d¹²³]|lpt[\d¹²³]) *(\.|$)/i;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX_HEADING = /^ {0,3}#{1,6}[ \t]+(.+)$/;
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
 const NOT_SETEXT_TITLE =
-  /^ {0,3}(?:$|[>|]|[-*+](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|\d+[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$)/;
+  /^(?:[ \t]*$| {0,3}(?:[>|]|[-*+](?:[ \t]|$)|#{1,6}(?:[ \t]|$)|\d+[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/;
 
 /**
  * The folder for a note's attachments: `<root>/<note folder>/<note name>`. Only `.md` is dropped,
@@ -19,16 +19,39 @@ export function getAttachmentFolder(root: string, notePath: string): string {
 }
 
 export function isInsideFolder(path: string, folder: string): boolean {
-  return folder !== "" && (path === folder || path.startsWith(`${folder}/`));
+  const lowerPath = path.toLowerCase();
+  const lowerFolder = folder.toLowerCase();
+  return lowerFolder !== "" && (lowerPath === lowerFolder || lowerPath.startsWith(`${lowerFolder}/`));
 }
 
-/** Makes text safe to use as a file name, or returns "" if nothing usable is left. */
+/** Cuts text to at most `maxBytes` of UTF-8 without splitting a code point. */
+function truncateUtf8(text: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let result = "";
+  for (const char of text) {
+    bytes += encoder.encode(char).length;
+    if (bytes > maxBytes) break;
+    result += char;
+  }
+  return result;
+}
+
+/**
+ * Makes text safe to use as a file name, or returns "" if nothing usable is left. Unsafe characters
+ * become "-" (parentheses are dropped), repeated hyphens collapse, and leading and trailing hyphens,
+ * dots and whitespace are trimmed.
+ */
 export function sanitizeFileName(name: string): string {
   const trimEnds = (text: string) => text.replace(/^[-\s.]+|[-\s.]+$/g, "");
   const replaced = name
-    .replace(/[\u0000-\u001f]/g, "")
-    .replace(/[#^[\]|*\\<>:?/()"]/g, "-");
-  const safe = trimEnds([...trimEnds(replaced)].slice(0, MAX_NAME_LENGTH).join(""));
+    .replace(/[\t\n\v\f\r]/g, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[()]/g, "")
+    .replace(/[#^[\]|*\\<>:?/"]/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/\s+/g, " ");
+  const safe = trimEnds(truncateUtf8(trimEnds(replaced), MAX_NAME_BYTES));
   return WINDOWS_RESERVED_NAME.test(safe) ? `_${safe}` : safe;
 }
 
